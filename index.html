@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的学期日程 · 校历与课程表</title>
+  <meta name="description" content="纯前端学期校历与课程表管理：月历日程、周课表、localStorage 本地保存、JSON 导入导出。">
+  <!-- 内联 SVG 图标，不依赖任何外部资源 -->
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='6' width='24' height='22' rx='4' fill='%234f7cff'/%3E%3Crect x='4' y='6' width='24' height='7' rx='4' fill='%233b63e6'/%3E%3Cg fill='%23fff'%3E%3Ccircle cx='11' cy='19' r='2'/%3E%3Ccircle cx='16' cy='19' r='2'/%3E%3Ccircle cx='21' cy='19' r='2'/%3E%3Ccircle cx='11' cy='24' r='2'/%3E%3Ccircle cx='16' cy='24' r='2'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- ================= 顶部导航 ================= -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="17" rx="3"></rect>
+          <path d="M8 2v4M16 2v4M3 9h18"></path>
+        </svg>
+      </span>
+      <h1>我的学期日程</h1>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="视图切换">
+      <button class="tab active" type="button" role="tab" aria-selected="true" data-view="month">月历</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-view="week">课程表</button>
+    </nav>
+
+    <div class="header-actions">
+      <button class="btn ghost" type="button" id="exportBtn">导出 JSON</button>
+      <button class="btn ghost" type="button" id="importBtn">导入 JSON</button>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </div>
+  </header>
+
+  <main class="app-main">
+    <!-- ================= 月历视图 ================= -->
+    <section class="view" id="monthView">
+      <div class="card">
+        <div class="calendar-toolbar">
+          <h2 class="month-label" id="monthLabel">—</h2>
+          <div class="toolbar-actions">
+            <button class="icon-btn" type="button" id="prevMonth" aria-label="上一个月">‹</button>
+            <button class="btn" type="button" id="todayBtn">回到今天</button>
+            <button class="icon-btn" type="button" id="nextMonth" aria-label="下一个月">›</button>
+          </div>
+        </div>
+
+        <div class="weekday-row" id="weekdayRow" aria-hidden="true"></div>
+        <div class="month-grid" id="monthGrid"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+    </section>
+
+    <!-- ================= 课程表视图 ================= -->
+    <section class="view hidden" id="weekView">
+      <div class="card">
+        <div class="calendar-toolbar">
+          <h2 class="month-label">本周课程表</h2>
+          <div class="toolbar-actions">
+            <button class="btn primary" type="button" id="addCourseBtn">+ 添加课程</button>
+          </div>
+        </div>
+        <div class="timetable-scroll">
+          <div class="timetable" id="timetable"></div>
+        </div>
+        <p class="timetable-tip">点击空白格子添加课程；点击课程可编辑，右上角 × 删除。</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= 某天日程弹窗 ================= -->
+  <div class="modal" id="dayModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dayModalTitle">
+      <div class="modal-head">
+        <h3 id="dayModalTitle">日程</h3>
+        <button class="icon-btn modal-close" type="button" data-close aria-label="关闭">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="event-list" id="dayEventList"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close>关闭</button>
+        <button class="btn primary" type="button" id="addEventFromDay">+ 添加日程</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 添加 / 编辑日程弹窗 ================= -->
+  <div class="modal" id="eventModal" aria-hidden="true">
+    <form class="modal-card" id="eventForm" role="dialog" aria-modal="true" aria-labelledby="eventModalTitle">
+      <div class="modal-head">
+        <h3 id="eventModalTitle">添加日程</h3>
+        <button class="icon-btn modal-close" type="button" data-close aria-label="关闭">×</button>
+      </div>
+      <p class="modal-subtitle" id="eventDateLabel"></p>
+      <input type="hidden" id="eventId">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="eventTitle">标题 <span class="required">*</span></label>
+          <input id="eventTitle" type="text" maxlength="40" placeholder="例如：期中考试 / 小组讨论" required>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="eventStart">开始时间 <span class="required">*</span></label>
+            <input id="eventStart" type="time" required>
+          </div>
+          <div class="field">
+            <label for="eventEnd">结束时间</label>
+            <input id="eventEnd" type="time">
+          </div>
+        </div>
+
+        <div class="field">
+          <label>分类 <span class="required">*</span></label>
+          <div class="category-picker">
+            <label class="cat-option cat-course">
+              <input type="radio" name="eventCategory" value="course" checked>
+              <i class="cat-dot" aria-hidden="true"></i>课程
+            </label>
+            <label class="cat-option cat-exam">
+              <input type="radio" name="eventCategory" value="exam">
+              <i class="cat-dot" aria-hidden="true"></i>考试
+            </label>
+            <label class="cat-option cat-contest">
+              <input type="radio" name="eventCategory" value="contest">
+              <i class="cat-dot" aria-hidden="true"></i>竞赛
+            </label>
+            <label class="cat-option cat-personal">
+              <input type="radio" name="eventCategory" value="personal">
+              <i class="cat-dot" aria-hidden="true"></i>个人安排
+            </label>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="eventNote">备注</label>
+          <textarea id="eventNote" maxlength="200" placeholder="地点、要带的东西……（可选）"></textarea>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn primary" type="submit">保存日程</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= 添加 / 编辑课程弹窗 ================= -->
+  <div class="modal" id="courseModal" aria-hidden="true">
+    <form class="modal-card" id="courseForm" role="dialog" aria-modal="true" aria-labelledby="courseModalTitle">
+      <div class="modal-head">
+        <h3 id="courseModalTitle">添加课程</h3>
+        <button class="icon-btn modal-close" type="button" data-close aria-label="关闭">×</button>
+      </div>
+      <input type="hidden" id="courseId">
+
+      <div class="form-grid">
+        <div class="field">
+          <label for="courseName">课程名 <span class="required">*</span></label>
+          <input id="courseName" type="text" maxlength="40" placeholder="例如：高等数学" required>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="courseDay">星期</label>
+            <select id="courseDay"></select>
+          </div>
+          <div class="field">
+            <label for="courseSlot">上课时间</label>
+            <select id="courseSlot"></select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="field">
+            <label for="courseLocation">地点</label>
+            <input id="courseLocation" type="text" maxlength="30" placeholder="例如：教三-201">
+          </div>
+          <div class="field">
+            <label for="courseTeacher">教师</label>
+            <input id="courseTeacher" type="text" maxlength="20" placeholder="例如：李老师">
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn" type="button" data-close>取消</button>
+        <button class="btn primary" type="submit">保存课程</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 使用普通 script（非 module），保证双击 file:// 打开也能运行 -->
+  <script src="js/app.js"></script>
+</body>
+</html>
